@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Habit Tracker</title>
+<style>
+:root{
+--bg:#f4f4f4;--card:#ffffff;--text:#111;--border:#ddd;
+}
+.dark{
+--bg:#0f0f0f;--card:#1a1a1a;--text:#fff;--border:#333;
+}
+*{box-sizing:border-box;font-family:Segoe UI,Arial,sans-serif}
+body{margin:0;background:var(--bg);color:var(--text);padding:20px;transition:.3s}
+.container{max-width:1200px;margin:auto}
+.card{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:16px;margin-bottom:15px}
+.top,.nav{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+button{padding:10px 14px;border:none;border-radius:12px;cursor:pointer}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.num{font-size:30px;font-weight:bold}
+.calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
+.day,.head{text-align:center;padding:12px;border-radius:14px}
+.day{background:var(--card);border:1px solid var(--border);cursor:pointer}
+.day.bad{background:#000;color:#fff}
+.dark .day.bad{background:#fff;color:#000}
+.today{outline:3px solid #888}
+.progress{height:14px;background:#ccc;border-radius:99px;overflow:hidden}
+.fill{height:100%;background:#000}
+.dark .fill{background:#fff}
+
+.modal{
+display:none;position:fixed;inset:0;
+background:rgba(0,0,0,.55);
+backdrop-filter:blur(6px);
+align-items:center;justify-content:center;
+padding:20px;
+}
+.modal-content{
+background:var(--card);
+color:var(--text);
+width:min(900px,100%);
+border-radius:20px;
+padding:20px;
+max-height:80vh;
+overflow:auto;
+}
+table{width:100%;border-collapse:collapse}
+th,td{padding:10px;border-bottom:1px solid var(--border);text-align:left}
+.search{width:100%;padding:10px;border-radius:10px;border:1px solid var(--border);margin-bottom:10px}
+
+.hero-card{
+    text-align:center;
+    padding:35px 20px;
+}
+
+.clock-text{
+    margin-top:15px;
+    font-size:24px;
+    font-weight:700;
+    opacity:.85;
+
+    animation:pulse 2s infinite;
+}
+
+@keyframes pulse{
+
+    0%{
+        transform:scale(1);
+    }
+
+    50%{
+        transform:scale(1.05);
+    }
+
+    100%{
+        transform:scale(1);
+    }
+
+}
+
+.dark .month-title{
+    background:linear-gradient(
+        90deg,
+        #fff,
+        #bbb,
+        #666,
+        #fff
+    );
+
+    background-size:300% 300%;
+}
+
+@media(max-width:768px){
+
+    .month-title{
+        font-size:32px;
+    }
+
+    .clock-text{
+        font-size:18px;
+    }
+
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+<div class="top">
+<h1>Habit Tracker</h1>
+<button onclick="toggleDark()">🌙 Dark Mode</button>
+</div>
+
+<div class="card hero-card">
+
+
+    <div id="clock" class="clock-text"></div>
+
+</div>
+
+<div class="stats">
+<div class="card"><div>Vi phạm</div><div id="bad" class="num">0</div></div>
+<div class="card"><div>Ngày tốt</div><div id="good" class="num">0</div></div>
+<div class="card"><div>Tỷ lệ</div><div id="rate" class="num">0%</div></div>
+</div>
+
+<div class="card">
+<div>Tiến độ tháng</div>
+<div class="progress"><div id="fill" class="fill"></div></div>
+</div>
+
+<div class="card">
+<button onclick="openHistory()">📜 Xem lịch sử tháng</button>
+</div>
+
+<div id="calendar" class="calendar"></div>
+
+</div>
+
+<div class="modal" id="modal">
+<div class="modal-content">
+<div class="top">
+<h2 id="historyTitle">Lịch sử</h2>
+<button onclick="closeHistory()">❌ Đóng</button>
+</div>
+<input class="search" id="searchInput" placeholder="Tìm ngày..." oninput="renderHistoryTable()">
+<div id="historySummary"></div>
+<table>
+<thead>
+<tr>
+<th>📅 Ngày</th>
+<th>🕒 Giờ đánh dấu</th>
+<th>📆 Thời gian đầy đủ</th>
+</tr>
+</thead>
+<tbody id="historyTable"></tbody>
+</table>
+</div>
+</div>
+
+<script>
+let savedMonth = localStorage.getItem("current_view_month");
+
+let viewDate = savedMonth
+    ? new Date(savedMonth)
+    : new Date();
+
+const today = new Date();
+
+if(!savedMonth){
+    viewDate = new Date(
+        today.getFullYear(),
+        today.getMonth(),
+        1
+    );
+}
+
+function key(y,m){return `habit_${y}_${m}`}
+function getData(y,m){return JSON.parse(localStorage.getItem(key(y,m))||"{}")}
+function saveData(y,m,data){localStorage.setItem(key(y,m),JSON.stringify(data))}
+
+function render(){
+const y=viewDate.getFullYear();
+const m=viewDate.getMonth();
+const days=new Date(y,m+1,0).getDate();
+const monthNames = [
+"THÁNG 1","THÁNG 2","THÁNG 3","THÁNG 4",
+"THÁNG 5","THÁNG 6","THÁNG 7","THÁNG 8",
+"THÁNG 9","THÁNG 10","THÁNG 11","THÁNG 12"
+];
+
+
+const data=getData(y,m);
+const cal=document.getElementById("calendar");
+cal.innerHTML="";
+
+["CN","T2","T3","T4","T5","T6","T7"].forEach(x=>{
+let h=document.createElement("div");
+h.className="head";
+h.textContent=x;
+cal.appendChild(h);
+});
+const firstDay = new Date(y,m,1).getDay();
+
+for(let i=0;i<firstDay;i++){
+    let empty=document.createElement("div");
+    empty.className="head";
+    cal.appendChild(empty);
+}
+
+for(let i=1;i<=days;i++){
+let d=document.createElement("div");
+d.className="day";
+d.textContent=i;
+
+const now=new Date();
+if(i===now.getDate() && m===now.getMonth() && y===now.getFullYear()) d.classList.add("today");
+if(data[i]) d.classList.add("bad");
+
+d.onclick=()=>{
+    let all=getData(y,m);
+
+    if(all[i]){
+        delete all[i];
+    }else{
+        const n=new Date();
+
+        all[i]={
+            date:n.toLocaleDateString("vi-VN"),
+            time:n.toLocaleTimeString("vi-VN"),
+            full:n.toLocaleString("vi-VN")
+        };
+    }
+
+    saveData(y,m,all);
+    render();
+};
+
+cal.appendChild(d);
+}
+const bad=Object.keys(data).length;
+const good=days-bad;
+const rate=Math.round(good/days*100);
+
+document.getElementById("bad").textContent=bad;
+document.getElementById("good").textContent=good;
+document.getElementById("rate").textContent=rate+"%";
+document.getElementById("fill").style.width=rate+"%";
+
+let s=0,max=0;
+for(let i=1;i<=days;i++){
+if(!data[i]){s++;max=Math.max(max,s)}else{s=0}
+}
+}
+
+function changeMonth(step){
+
+    viewDate.setMonth(
+        viewDate.getMonth() + step
+    );
+
+    localStorage.setItem(
+        "current_view_month",
+        viewDate.toISOString()
+    );
+
+    render();
+}
+
+function openHistory(){
+document.getElementById("searchInput").value = "";
+document.getElementById("modal").style.display="flex";
+renderHistoryTable();
+}
+
+function closeHistory(){
+document.getElementById("modal").style.display="none";
+}
+
+function renderHistoryTable(){
+const y=viewDate.getFullYear();
+const m=viewDate.getMonth();
+const data=getData(y,m);
+document.getElementById("historyTitle").textContent=`Lịch sử tháng ${m+1}/${y}`;
+
+const search=document.getElementById("searchInput").value.trim();
+const tbody=document.getElementById("historyTable");
+tbody.innerHTML="";
+
+let count=0;
+Object.keys(data).sort((a,b)=>a-b).forEach(day=>{
+if(search && !String(day).includes(search)) return;
+
+count++;
+const tr=document.createElement("tr");
+tr.innerHTML=`
+<td>${day}</td>
+<td>${data[day].time}</td>
+<td>${data[day].full || data[day].date}</td>`;
+tbody.appendChild(tr);
+});
+
+document.getElementById("historySummary").innerHTML=`<p><b>Tổng vi phạm:</b> ${count} ngày</p>`;
+}
+
+function toggleDark(){
+document.body.classList.toggle("dark");
+localStorage.setItem("habit_dark",document.body.classList.contains("dark"));
+}
+
+if(localStorage.getItem("habit_dark")==="true"){
+document.body.classList.add("dark");
+}
+
+function updateClock(){
+    document.getElementById("clock").textContent =
+        "🕒 " + new Date().toLocaleString("vi-VN");
+}
+
+updateClock();
+setInterval(updateClock,1000);
+
+setInterval(function () {
+    if (condition) {
+        // ...
+    }
+}, 60000);
+window.onclick = function(e){
+    if(e.target === document.getElementById("modal")){
+        closeHistory();
+    }
+};
+render();
+</script>
+</body>
+</html>
